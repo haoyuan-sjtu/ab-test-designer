@@ -28,11 +28,18 @@ export default function Home() {
   const [selectedCore, setSelectedCore] = useState<string | null>(null)
   const [selectedAuxiliary, setSelectedAuxiliary] = useState<string[]>([])
   const [aiSuggestion, setAiSuggestion] = useState('')
-  const [audienceData, setAudienceData] = useState({
-    memberType: 'all' as const,
-    channels: [] as string[],
-    regions: [] as string[],
-    rentalMode: 'all' as const,
+  const [audienceData, setAudienceData] = useState<{
+    memberType: 'new' | 'old' | 'all'
+    channels: string[]
+    regions: string[]
+    rentalMode: 'short' | 'long' | 'all'
+    customStartDate?: string
+    customEndDate?: string
+  }>({
+    memberType: 'all',
+    channels: [],
+    regions: [],
+    rentalMode: 'all',
   })
 
   // 当目标改变时更新推荐指标
