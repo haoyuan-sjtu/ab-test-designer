@@ -1,65 +1,156 @@
-import Image from "next/image";
+'use client'
+
+import { useState } from 'react'
+import { StepWizard } from '@/components/step-wizard'
+import { GoalInput } from '@/components/goal-input'
+import { MetricSelector } from '@/components/metric-selector'
+import { AudienceTargeting } from '@/components/audience-targeting'
+import { DesignSummary } from '@/components/design-summary'
+import { Metric } from '@/lib/supabase'
+import { goalMetricMap, metricDefinitions } from '@/lib/metric-rules'
+
+const steps = [
+  { id: 1, title: '实验目标', description: '设定实验目标' },
+  { id: 2, title: '指标选择', description: '选择评估指标' },
+  { id: 3, title: '人群定向', description: '定义目标人群' },
+  { id: 4, title: '设计确认', description: '确认并导出' },
+]
 
 export default function Home() {
+  const [currentStep, setCurrentStep] = useState(1)
+  const [goalData, setGoalData] = useState({
+    goal: '',
+    goalType: '',
+    businessScenario: '',
+  })
+  const [coreMetrics, setCoreMetrics] = useState<Metric[]>([])
+  const [auxiliaryMetrics, setAuxiliaryMetrics] = useState<Metric[]>([])
+  const [selectedCore, setSelectedCore] = useState<string | null>(null)
+  const [selectedAuxiliary, setSelectedAuxiliary] = useState<string[]>([])
+  const [aiSuggestion, setAiSuggestion] = useState('')
+  const [audienceData, setAudienceData] = useState({
+    memberType: 'all' as const,
+    channels: [] as string[],
+    regions: [] as string[],
+    rentalMode: 'all' as const,
+  })
+
+  // 当目标改变时更新推荐指标
+  const updateMetrics = (goalType: string) => {
+    if (!goalType || !goalMetricMap[goalType]) return
+
+    const metrics = goalMetricMap[goalType]
+    const core: Metric[] = metrics.core.map((name, idx) => ({
+      id: `core-${idx}`,
+      name,
+      category: 'core',
+      relevanceScore: 100 - idx * 10,
+      calculation: metricDefinitions[name]?.calculation || '',
+      dataFields: metricDefinitions[name]?.dataFields || [],
+      description: metricDefinitions[name]?.description || '',
+    }))
+
+    const auxiliary: Metric[] = metrics.auxiliary.map((name, idx) => ({
+      id: `aux-${idx}`,
+      name,
+      category: 'auxiliary',
+      relevanceScore: 80 - idx * 5,
+      calculation: metricDefinitions[name]?.calculation || '',
+      dataFields: metricDefinitions[name]?.dataFields || [],
+      description: metricDefinitions[name]?.description || '',
+    }))
+
+    setCoreMetrics(core)
+    setAuxiliaryMetrics(auxiliary)
+    setAiSuggestion(`建议关注"${metrics.core[0]}"作为核心指标，同时监控"${metrics.auxiliary[0]}"以避免负面影响。`)
+  }
+
+  const handleGoalChange = (value: typeof goalData) => {
+    setGoalData(value)
+    if (value.goalType) {
+      updateMetrics(value.goalType)
+    }
+  }
+
+  const handleAuxiliaryToggle = (id: string) => {
+    setSelectedAuxiliary((prev) =>
+      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
+    )
+  }
+
+  const canProceed = () => {
+    switch (currentStep) {
+      case 1:
+        return goalData.goal.length > 0 && goalData.businessScenario.length > 0
+      case 2:
+        return selectedCore !== null
+      case 3:
+        return true
+      case 4:
+        return true
+      default:
+        return false
+    }
+  }
+
+  const selectedCoreMetric = coreMetrics.find((m) => m.id === selectedCore) || null
+  const selectedAuxMetrics = auxiliaryMetrics.filter((m) => selectedAuxiliary.includes(m.id))
+
+  const experimentData = {
+    name: goalData.goal.slice(0, 20) + '...',
+    goal: goalData.goal,
+    businessScenario: goalData.businessScenario,
+    coreMetric: selectedCoreMetric,
+    auxiliaryMetrics: selectedAuxMetrics,
+    audienceConfig: audienceData,
+    sampleSize: 2000,
+    estimatedDays: 7,
+  }
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
+    <main className="min-h-screen bg-background p-4 md:p-8">
+      <div className="max-w-4xl mx-auto">
+        <h1 className="text-3xl font-bold text-center mb-2">AB 测试设计助手</h1>
+        <p className="text-center text-muted-foreground mb-8">
+          智能化的实验设计，让数据驱动决策更简单
+        </p>
+
+        <StepWizard
+          steps={steps}
+          currentStep={currentStep}
+          onStepChange={setCurrentStep}
+          canProceed={canProceed()}
+        >
+          {currentStep === 1 && (
+            <GoalInput value={goalData} onChange={handleGoalChange} />
+          )}
+          {currentStep === 2 && (
+            <MetricSelector
+              coreMetrics={coreMetrics}
+              auxiliaryMetrics={auxiliaryMetrics}
+              selectedCore={selectedCore}
+              selectedAuxiliary={selectedAuxiliary}
+              aiSuggestion={aiSuggestion}
+              onCoreSelect={setSelectedCore}
+              onAuxiliaryToggle={handleAuxiliaryToggle}
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
-  );
+          )}
+          {currentStep === 3 && (
+            <AudienceTargeting value={audienceData} onChange={setAudienceData} />
+          )}
+          {currentStep === 4 && (
+            <DesignSummary
+              experiment={experimentData}
+              onExportPDF={() => alert('导出 PDF 功能待实现')}
+              onCopyConfig={() => {
+                navigator.clipboard.writeText(JSON.stringify(experimentData, null, 2))
+                alert('配置已复制到剪贴板')
+              }}
+              onSave={() => alert('保存功能待实现')}
+            />
+          )}
+        </StepWizard>
+      </div>
+    </main>
+  )
 }
