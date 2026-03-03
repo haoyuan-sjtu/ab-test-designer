@@ -1,0 +1,41 @@
+{
+  "version": "1.0",
+  "themes": {
+    "mode": ["dark", "light"]
+  },
+  "variables": {
+    "primary": {"type": "color", "value": "#00d4ff"},
+    "primary-dark": {"type": "color", "value": "#0088aa"},
+    "bg-dark": {"type": "color", "value": "#0a1628"},
+    "bg-card": {"type": "color", "value": "#0d1f3c"},
+    "card-bg": {"type": "color", "value": "#0d1424"},
+    "text-primary": {"type": "color", "value": "#ffffff"},
+    "text-secondary": {"type": "color", "value": "#8892a4"},
+    "text-muted": {"type": "color", "value": "#4a5568"},
+    "border-color": {"type": "color", "value": "#1a3050"},
+    "success": {"type": "color", "value": "#10b981"},
+    "warning": {"type": "color", "value": "#f59e0b"},
+    "danger": {"type": "color", "value": "#ef4444"}
+  },
+  "children": [
+    {
+      "type": "frame",
+      "id": "main",
+      "name": "AB Test Dashboard - HMI Style",
+      "width": 1440,
+      "height": 900,
+      "fill": {
+        "type": "gradient",
+        "gradientType": "linear",
+        "rotation": 180,
+        "colors": [
+          {"color": "#0a1628", "position": 0},
+          {"color": "#0d1f3c", "position": 1}
+        ]
+      },
+      "layout": "horizontal",
+      "padding": 0,
+      "placeholder": true
+    }
+  ]
+}
