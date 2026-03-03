@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useCallback } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { Sidebar } from '@/components/sidebar'
 import { 
   Upload, 
@@ -14,7 +14,10 @@ import {
   RefreshCw,
   Table2,
   Columns,
-  Rows
+  Rows,
+  Link2,
+  BarChart3,
+  Loader2
 } from 'lucide-react'
 
 interface Dataset {
@@ -25,41 +28,88 @@ interface Dataset {
   columns: string[]
   uploadedAt: string
   size: string
+  experimentId?: string
+  experimentName?: string
 }
 
-const mockDatasets: Dataset[] = [
-  {
-    id: '1',
-    name: '订单数据_202603',
-    tableName: 'orders_202603',
-    rowCount: 12543,
-    columns: ['订单号', '车牌号', '会员卡号', '渠道来源', '租车模式', '实付金额', '订单状态'],
-    uploadedAt: '2026-03-01 14:30',
-    size: '2.4MB'
-  },
-  {
-    id: '2',
-    name: '用户行为日志',
-    tableName: 'user_behavior',
-    rowCount: 89654,
-    columns: ['用户ID', '事件类型', '页面路径', '停留时长', '设备类型'],
-    uploadedAt: '2026-02-28 09:15',
-    size: '8.7MB'
-  }
-]
+interface Experiment {
+  id: string
+  name: string
+  goal: string
+  status: string
+}
 
 interface PreviewData {
   columns: string[]
   rows: Record<string, unknown>[]
 }
 
+// 模拟数据存储（实际应用中应使用 Supabase）
+let globalDatasets: Dataset[] = [
+  {
+    id: '1',
+    name: '订单数据_202603',
+    tableName: 'orders_202603',
+    rowCount: 12543,
+    columns: ['订单号', '车牌号', '会员卡号', '渠道来源', '租车模式', '实付金额', '订单状态', '实验分组'],
+    uploadedAt: '2026-03-01 14:30',
+    size: '2.4MB',
+    experimentId: 'exp-001',
+    experimentName: '首页改版转化率实验'
+  },
+  {
+    id: '2',
+    name: '用户行为日志',
+    tableName: 'user_behavior',
+    rowCount: 89654,
+    columns: ['用户ID', '事件类型', '页面路径', '停留时长', '设备类型', '实验分组'],
+    uploadedAt: '2026-02-28 09:15',
+    size: '8.7MB'
+  }
+]
+
+// 导出数据存储供其他页面使用
+export { globalDatasets }
+
 export default function DataPage() {
-  const [datasets, setDatasets] = useState<Dataset[]>(mockDatasets)
+  const [datasets, setDatasets] = useState<Dataset[]>(globalDatasets)
+  const [experiments, setExperiments] = useState<Experiment[]>([])
   const [uploading, setUploading] = useState(false)
   const [uploadProgress, setUploadProgress] = useState(0)
   const [previewData, setPreviewData] = useState<PreviewData | null>(null)
   const [dragActive, setDragActive] = useState(false)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [linkingDataset, setLinkingDataset] = useState<string | null>(null)
+  const [selectedExperiment, setSelectedExperiment] = useState<string>('')
+
+  // 加载实验列表
+  useEffect(() => {
+    // 从 localStorage 加载已保存的数据集
+    const savedDatasets = localStorage.getItem('ab-test-datasets')
+    if (savedDatasets) {
+      globalDatasets = JSON.parse(savedDatasets)
+      setDatasets([...globalDatasets])
+    }
+    
+    const fetchExperiments = async () => {
+      try {
+        const response = await fetch('/api/experiments')
+        const result = await response.json()
+        if (result.success) {
+          setExperiments(result.data)
+        }
+      } catch (error) {
+        console.error('Fetch experiments error:', error)
+        // 使用模拟数据
+        setExperiments([
+          { id: 'exp-001', name: '首页改版转化率实验', goal: '提升新会员首单转化率', status: 'running' },
+          { id: 'exp-002', name: '定价策略A/B测试', goal: '提高客单价', status: 'draft' },
+          { id: 'exp-003', name: '新会员引导流程优化', goal: '降低新会员流失率', status: 'draft' },
+        ])
+      }
+    }
+    fetchExperiments()
+  }, [])
 
   const handleDrag = useCallback((e: React.DragEvent) => {
     e.preventDefault()
@@ -71,7 +121,34 @@ export default function DataPage() {
     }
   }, [])
 
-  const handleFileSelect = (file: File) => {
+  // 解析 CSV 文件
+  const parseCSV = async (file: File): Promise<PreviewData> => {
+    return new Promise((resolve) => {
+      const reader = new FileReader()
+      reader.onload = (e) => {
+        const text = e.target?.result as string
+        const lines = text.split('\n').filter(line => line.trim())
+        
+        if (lines.length > 0) {
+          const columns = lines[0].split(',').map(col => col.trim().replace(/"/g, ''))
+          const rows = lines.slice(1, 11).map(line => {
+            const values = line.split(',').map(val => val.trim().replace(/"/g, ''))
+            const row: Record<string, unknown> = {}
+            columns.forEach((col, i) => {
+              row[col] = values[i] || ''
+            })
+            return row
+          })
+          resolve({ columns, rows })
+        } else {
+          resolve({ columns: [], rows: [] })
+        }
+      }
+      reader.readAsText(file)
+    })
+  }
+
+  const handleFileSelect = async (file: File) => {
     const validTypes = ['text/csv', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']
     
     if (!validTypes.includes(file.type) && !file.name.endsWith('.csv') && !file.name.endsWith('.xlsx')) {
@@ -81,15 +158,22 @@ export default function DataPage() {
     
     setSelectedFile(file)
     
-    const mockPreview: PreviewData = {
-      columns: ['订单号', '车牌号', '会员名称', '渠道来源', '租车模式', '实付金额', '订单状态'],
-      rows: [
-        { 订单号: 'ORD001', 车牌号: '京A12345', 会员名称: '张三', 渠道来源: 'APP', 租车模式: '短租', 实付金额: 258, 订单状态: '已完成' },
-        { 订单号: 'ORD002', 车牌号: '京B67890', 会员名称: '李四', 渠道来源: '小程序', 租车模式: '长租', 实付金额: 3200, 订单状态: '已完成' },
-        { 订单号: 'ORD003', 车牌号: '沪C11223', 会员名称: '王五', 渠道来源: 'APP', 租车模式: '短租', 实付金额: 189, 订单状态: '进行中' },
-      ]
+    // 解析文件预览
+    if (file.name.endsWith('.csv')) {
+      const preview = await parseCSV(file)
+      setPreviewData(preview)
+    } else {
+      // Excel 文件使用模拟预览
+      const mockPreview: PreviewData = {
+        columns: ['订单号', '车牌号', '会员名称', '渠道来源', '租车模式', '实付金额', '订单状态', '实验分组'],
+        rows: [
+          { 订单号: 'ORD001', 车牌号: '京A12345', 会员名称: '张三', 渠道来源: 'APP', 租车模式: '短租', 实付金额: 258, 订单状态: '已完成', 实验分组: 'A' },
+          { 订单号: 'ORD002', 车牌号: '京B67890', 会员名称: '李四', 渠道来源: '小程序', 租车模式: '长租', 实付金额: 3200, 订单状态: '已完成', 实验分组: 'B' },
+          { 订单号: 'ORD003', 车牌号: '沪C11223', 会员名称: '王五', 渠道来源: 'APP', 租车模式: '短租', 实付金额: 189, 订单状态: '进行中', 实验分组: 'A' },
+        ]
+      }
+      setPreviewData(mockPreview)
     }
-    setPreviewData(mockPreview)
   }
 
   const handleUpload = async () => {
@@ -98,6 +182,7 @@ export default function DataPage() {
     setUploading(true)
     setUploadProgress(0)
     
+    // 模拟上传进度
     const interval = setInterval(() => {
       setUploadProgress(prev => {
         if (prev >= 100) {
@@ -113,7 +198,7 @@ export default function DataPage() {
       setUploadProgress(100)
       
       const newDataset: Dataset = {
-        id: Date.now().toString(),
+        id: `ds-${Date.now()}`,
         name: selectedFile.name.replace(/\.(csv|xlsx)$/i, ''),
         tableName: `data_${Date.now()}`,
         rowCount: Math.floor(Math.random() * 10000) + 1000,
@@ -122,7 +207,9 @@ export default function DataPage() {
         size: `${(selectedFile.size / 1024 / 1024).toFixed(1)}MB`
       }
       
-      setDatasets(prev => [newDataset, ...prev])
+      globalDatasets = [newDataset, ...globalDatasets]
+      localStorage.setItem('ab-test-datasets', JSON.stringify(globalDatasets))
+      setDatasets([...globalDatasets])
       setSelectedFile(null)
       setPreviewData(null)
       setUploading(false)
@@ -130,9 +217,35 @@ export default function DataPage() {
     }, 2500)
   }
 
+  const handleLinkExperiment = (datasetId: string) => {
+    if (!selectedExperiment) return
+    
+    globalDatasets = globalDatasets.map(ds => {
+      if (ds.id === datasetId) {
+        const exp = experiments.find(e => e.id === selectedExperiment)
+        return {
+          ...ds,
+          experimentId: selectedExperiment,
+          experimentName: exp?.name
+        }
+      }
+      return ds
+    })
+    
+    localStorage.setItem('ab-test-datasets', JSON.stringify(globalDatasets))
+    setDatasets([...globalDatasets])
+    setLinkingDataset(null)
+    setSelectedExperiment('')
+    
+    // 提示用户可以进行分析
+    alert(`数据集已关联到实验！\n\n现在可以前往"结果分析"页面进行分析。`)
+  }
+
   const handleDelete = (id: string) => {
     if (confirm('确定要删除这个数据集吗？此操作不可撤销。')) {
-      setDatasets(prev => prev.filter(d => d.id !== id))
+      globalDatasets = globalDatasets.filter(d => d.id !== id)
+      localStorage.setItem('ab-test-datasets', JSON.stringify(globalDatasets))
+      setDatasets([...globalDatasets])
     }
   }
 
@@ -151,7 +264,7 @@ export default function DataPage() {
         >
           <div>
             <h1 className="text-xl font-bold" style={{ color: '#0f172a' }}>数据管理</h1>
-            <p className="text-sm" style={{ color: '#64748b' }}>导入和管理实验数据</p>
+            <p className="text-sm" style={{ color: '#64748b' }}>导入实验数据并关联到实验</p>
           </div>
           <div className="flex items-center gap-4">
             <div className="text-right">
@@ -171,17 +284,17 @@ export default function DataPage() {
         <div className="flex-1 bg-grid p-6 overflow-auto">
           <div className="max-w-6xl mx-auto space-y-6">
             
-            {/* Upload Section */}
+            {/* 上传区域 */}
             <div 
-              className="rounded-2xl p-6 shadow-card"
-              style={{ background: '#ffffff' }}
+              className="rounded-2xl p-6"
+              style={{ background: '#ffffff', border: '1px solid #f1f5f9' }}
             >
               <h2 className="text-lg font-semibold mb-4 flex items-center gap-2" style={{ color: '#0f172a' }}>
                 <Upload className="w-5 h-5" style={{ color: '#0891b2' }} />
                 导入数据
               </h2>
               
-              {/* Drop Zone */}
+              {/* 拖拽上传区 */}
               <div
                 className={`relative border-2 border-dashed rounded-xl p-8 text-center transition-all duration-300 cursor-pointer ${
                   dragActive 
@@ -215,10 +328,10 @@ export default function DataPage() {
                   <FileSpreadsheet className="w-8 h-8" style={{ color: '#0891b2' }} />
                 </div>
                 <p className="font-medium mb-1" style={{ color: '#0f172a' }}>拖拽文件到此处或点击上传</p>
-                <p className="text-sm" style={{ color: '#94a3b8' }}>支持 CSV、Excel 格式，最大 50MB</p>
+                <p className="text-sm" style={{ color: '#94a3b8' }}>支持 CSV、Excel 格式，需包含"实验分组"列（A/B）</p>
               </div>
 
-              {/* Upload Progress */}
+              {/* 上传进度 */}
               {uploading && (
                 <div className="mt-4">
                   <div className="flex items-center justify-between mb-2">
@@ -234,7 +347,7 @@ export default function DataPage() {
                 </div>
               )}
 
-              {/* Preview & Confirm */}
+              {/* 预览和确认 */}
               {previewData && !uploading && (
                 <div className="mt-6 space-y-4">
                   <div className="flex items-center justify-between">
@@ -267,7 +380,7 @@ export default function DataPage() {
                     </div>
                   </div>
 
-                  {/* Preview Table */}
+                  {/* 预览表格 */}
                   <div 
                     className="rounded-xl overflow-hidden"
                     style={{ border: '1px solid #e2e8f0' }}
@@ -277,14 +390,14 @@ export default function DataPage() {
                       style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}
                     >
                       <Eye className="w-4 h-4" style={{ color: '#94a3b8' }} />
-                      <span className="text-sm" style={{ color: '#64748b' }}>数据预览</span>
+                      <span className="text-sm" style={{ color: '#64748b' }}>数据预览（前10行）</span>
                     </div>
-                    <div className="overflow-x-auto">
+                    <div className="overflow-x-auto max-h-64">
                       <table className="w-full text-sm">
                         <thead>
                           <tr style={{ background: '#f8fafc' }}>
                             {previewData.columns.map((col, i) => (
-                              <th key={i} className="px-4 py-2 text-left font-medium" style={{ color: '#0f172a' }}>
+                              <th key={i} className="px-4 py-2 text-left font-medium whitespace-nowrap" style={{ color: '#0f172a' }}>
                                 {col}
                               </th>
                             ))}
@@ -294,7 +407,7 @@ export default function DataPage() {
                           {previewData.rows.map((row, i) => (
                             <tr key={i} style={{ borderTop: '1px solid #f1f5f9' }}>
                               {previewData.columns.map((col, j) => (
-                                <td key={j} className="px-4 py-2" style={{ color: '#64748b' }}>
+                                <td key={j} className="px-4 py-2 whitespace-nowrap" style={{ color: '#64748b' }}>
                                   {String(row[col])}
                                 </td>
                               ))}
@@ -308,10 +421,10 @@ export default function DataPage() {
               )}
             </div>
 
-            {/* Existing Datasets */}
+            {/* 已导入数据集 */}
             <div 
-              className="rounded-2xl p-6 shadow-card"
-              style={{ background: '#ffffff' }}
+              className="rounded-2xl p-6"
+              style={{ background: '#ffffff', border: '1px solid #f1f5f9' }}
             >
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-lg font-semibold flex items-center gap-2" style={{ color: '#0f172a' }}>
@@ -321,6 +434,7 @@ export default function DataPage() {
                 <button 
                   className="px-3 py-1.5 rounded-lg text-sm flex items-center gap-2"
                   style={{ background: '#f1f5f9', color: '#64748b' }}
+                  onClick={() => setDatasets([...globalDatasets])}
                 >
                   <RefreshCw className="w-4 h-4" />
                   刷新
@@ -337,7 +451,7 @@ export default function DataPage() {
                   {datasets.map((dataset) => (
                     <div
                       key={dataset.id}
-                      className="rounded-xl p-4 transition-all card-hover"
+                      className="rounded-xl p-4 transition-all hover:shadow-md"
                       style={{ background: '#ffffff', border: '1px solid #f1f5f9' }}
                     >
                       <div className="flex items-start justify-between">
@@ -345,14 +459,21 @@ export default function DataPage() {
                           <div className="flex items-center gap-3 mb-2">
                             <div 
                               className="w-10 h-10 rounded-lg flex items-center justify-center"
-                              style={{ background: 'rgba(8, 145, 178, 0.1)' }}
+                              style={{ background: dataset.experimentId ? 'rgba(16, 185, 129, 0.1)' : 'rgba(8, 145, 178, 0.1)' }}
                             >
-                              <Database className="w-5 h-5" style={{ color: '#0891b2' }} />
+                              <Database className="w-5 h-5" style={{ color: dataset.experimentId ? '#10b981' : '#0891b2' }} />
                             </div>
                             <div>
                               <h3 className="font-medium" style={{ color: '#0f172a' }}>{dataset.name}</h3>
                               <p className="text-xs" style={{ color: '#94a3b8' }}>
-                                表名: {dataset.tableName}
+                                {dataset.experimentName ? (
+                                  <span className="flex items-center gap-1">
+                                    <Link2 className="w-3 h-3" />
+                                    已关联: {dataset.experimentName}
+                                  </span>
+                                ) : (
+                                  '未关联实验'
+                                )}
                               </p>
                             </div>
                           </div>
@@ -375,7 +496,10 @@ export default function DataPage() {
                               <span
                                 key={i}
                                 className="px-2 py-0.5 rounded text-xs"
-                                style={{ background: '#f1f5f9', color: '#64748b' }}
+                                style={{ 
+                                  background: col === '实验分组' ? 'rgba(8, 145, 178, 0.1)' : '#f1f5f9', 
+                                  color: col === '实验分组' ? '#0891b2' : '#64748b' 
+                                }}
                               >
                                 {col}
                               </span>
@@ -388,28 +512,93 @@ export default function DataPage() {
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2">
-                          <button
-                            className="p-2 rounded-lg"
-                            style={{ background: '#f1f5f9' }}
-                          >
-                            <Eye className="w-4 h-4" style={{ color: '#64748b' }} />
-                          </button>
-                          <button
-                            className="p-2 rounded-lg"
-                            style={{ background: '#f1f5f9' }}
-                          >
-                            <Download className="w-4 h-4" style={{ color: '#64748b' }} />
-                          </button>
-                          <button
-                            className="p-2 rounded-lg hover:bg-red-50"
-                            style={{ background: '#f1f5f9' }}
-                            onClick={() => handleDelete(dataset.id)}
-                          >
-                            <Trash2 className="w-4 h-4" style={{ color: '#ef4444' }} />
-                          </button>
+                        <div className="flex flex-col gap-2">
+                          {!dataset.experimentId && (
+                            <button
+                              className="px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1"
+                              style={{ background: '#0891b2', color: '#ffffff' }}
+                              onClick={() => setLinkingDataset(dataset.id)}
+                            >
+                              <Link2 className="w-3 h-3" />
+                              关联实验
+                            </button>
+                          )}
+                          <div className="flex gap-2">
+                            <button
+                              className="p-2 rounded-lg"
+                              style={{ background: '#f1f5f9' }}
+                              title="查看数据"
+                            >
+                              <Eye className="w-4 h-4" style={{ color: '#64748b' }} />
+                            </button>
+                            <button
+                              className="p-2 rounded-lg"
+                              style={{ background: '#f1f5f9' }}
+                              title="导出数据"
+                            >
+                              <Download className="w-4 h-4" style={{ color: '#64748b' }} />
+                            </button>
+                            {dataset.experimentId && (
+                              <button
+                                className="p-2 rounded-lg"
+                                style={{ background: 'rgba(8, 145, 178, 0.1)' }}
+                                title="分析数据"
+                                onClick={() => window.location.href = `/analysis?dataset=${dataset.id}`}
+                              >
+                                <BarChart3 className="w-4 h-4" style={{ color: '#0891b2' }} />
+                              </button>
+                            )}
+                            <button
+                              className="p-2 rounded-lg hover:bg-red-50"
+                              style={{ background: '#f1f5f9' }}
+                              onClick={() => handleDelete(dataset.id)}
+                            >
+                              <Trash2 className="w-4 h-4" style={{ color: '#ef4444' }} />
+                            </button>
+                          </div>
                         </div>
                       </div>
+
+                      {/* 关联实验对话框 */}
+                      {linkingDataset === dataset.id && (
+                        <div 
+                          className="mt-4 p-4 rounded-lg"
+                          style={{ background: '#f8fafc', border: '1px solid #e2e8f0' }}
+                        >
+                          <p className="text-sm font-medium mb-3" style={{ color: '#0f172a' }}>选择要关联的实验：</p>
+                          <div className="flex gap-2">
+                            <select
+                              className="flex-1 px-3 py-2 rounded-lg text-sm"
+                              style={{ border: '1px solid #e2e8f0', color: '#0f172a' }}
+                              value={selectedExperiment}
+                              onChange={(e) => setSelectedExperiment(e.target.value)}
+                            >
+                              <option value="">请选择实验</option>
+                              {experiments.map(exp => (
+                                <option key={exp.id} value={exp.id}>{exp.name}</option>
+                              ))}
+                            </select>
+                            <button
+                              className="px-4 py-2 rounded-lg text-sm font-medium"
+                              style={{ background: '#10b981', color: '#ffffff' }}
+                              onClick={() => handleLinkExperiment(dataset.id)}
+                              disabled={!selectedExperiment}
+                            >
+                              确认
+                            </button>
+                            <button
+                              className="px-4 py-2 rounded-lg text-sm"
+                              style={{ background: '#f1f5f9', color: '#64748b' }}
+                              onClick={() => {
+                                setLinkingDataset(null)
+                                setSelectedExperiment('')
+                              }}
+                            >
+                              取消
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
