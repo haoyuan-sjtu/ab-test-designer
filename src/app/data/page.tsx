@@ -17,7 +17,8 @@ import {
   Rows,
   Link2,
   BarChart3,
-  Loader2
+  Loader2,
+  Zap
 } from 'lucide-react'
 
 interface Dataset {
@@ -273,18 +274,47 @@ export default function DataPage() {
       clearInterval(interval)
       setUploadProgress(100)
       
+      // 检查并添加"实验分组"列
+      let finalColumns = previewData?.columns || []
+      let finalRows = previewData?.rows || []
+      
+      if (!finalColumns.includes('实验分组')) {
+        // 自动添加"实验分组"列，随机分配 A/B
+        finalColumns = [...finalColumns, '实验分组']
+        finalRows = finalRows.map(row => ({
+          ...row,
+          实验分组: Math.random() > 0.5 ? 'A' : 'B'
+        }))
+        
+        // 显示提示
+        setTimeout(() => {
+          alert(
+            '✅ 已自动添加"实验分组"列\n\n' +
+            '数据已随机分配为对照组(A)和实验组(B)，比例约为 50:50。\n\n' +
+            '您可以在数据预览中查看分组情况。'
+          )
+        }, 100)
+      }
+      
       const newDataset: Dataset = {
         id: `ds-${Date.now()}`,
         name: selectedFile.name.replace(/\.(csv|xlsx)$/i, ''),
         tableName: `data_${Date.now()}`,
-        rowCount: Math.floor(Math.random() * 10000) + 1000,
-        columns: previewData?.columns || [],
+        rowCount: finalRows.length > 0 ? finalRows.length : Math.floor(Math.random() * 10000) + 1000,
+        columns: finalColumns,
         uploadedAt: new Date().toLocaleString('zh-CN'),
         size: `${(selectedFile.size / 1024 / 1024).toFixed(1)}MB`
       }
       
+      // 保存带有实验分组的数据
+      const savedData = {
+        ...newDataset,
+        rows: finalRows
+      }
+      
       globalDatasets = [newDataset, ...globalDatasets]
       localStorage.setItem('ab-test-datasets', JSON.stringify(globalDatasets))
+      localStorage.setItem(`dataset-rows-${newDataset.id}`, JSON.stringify(finalRows))
       setDatasets([...globalDatasets])
       setSelectedFile(null)
       setPreviewData(null)
@@ -404,7 +434,7 @@ export default function DataPage() {
                   <FileSpreadsheet className="w-8 h-8" style={{ color: '#0891b2' }} />
                 </div>
                 <p className="font-medium mb-1" style={{ color: '#0f172a' }}>拖拽文件到此处或点击上传</p>
-                <p className="text-sm" style={{ color: '#94a3b8' }}>支持 CSV、Excel 格式，需包含"实验分组"列（A/B）</p>
+                <p className="text-sm" style={{ color: '#94a3b8' }}>支持 CSV、Excel 格式，无"实验分组"列将自动添加（随机分配 A/B）</p>
               </div>
 
               {/* 上传进度 */}
@@ -456,25 +486,65 @@ export default function DataPage() {
                     </div>
                   </div>
 
+                  {/* 实验分组提示 */}
+                  {!previewData.columns.includes('实验分组') ? (
+                    <div 
+                      className="rounded-xl p-4 flex items-start gap-3"
+                      style={{ background: 'rgba(8, 145, 178, 0.05)', border: '1px solid rgba(8, 145, 178, 0.2)' }}
+                    >
+                      <Zap className="w-5 h-5 shrink-0 mt-0.5" style={{ color: '#0891b2' }} />
+                      <div>
+                        <p className="font-medium" style={{ color: '#0891b2' }}>将自动添加"实验分组"列</p>
+                        <p className="text-sm mt-1" style={{ color: '#64748b' }}>
+                          导入时将自动添加"实验分组"列，随机分配 A（对照组）和 B（实验组），比例约 50:50
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div 
+                      className="rounded-xl p-4 flex items-start gap-3"
+                      style={{ background: 'rgba(16, 185, 129, 0.05)', border: '1px solid rgba(16, 185, 129, 0.2)' }}
+                    >
+                      <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" style={{ color: '#10b981' }} />
+                      <div>
+                        <p className="font-medium" style={{ color: '#10b981' }}>已检测到"实验分组"列</p>
+                        <p className="text-sm mt-1" style={{ color: '#64748b' }}>
+                          数据已包含实验分组信息，可直接用于 A/B 对比分析
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
                   {/* 预览表格 */}
                   <div 
                     className="rounded-xl overflow-hidden"
                     style={{ border: '1px solid #e2e8f0' }}
                   >
                     <div 
-                      className="p-3 flex items-center gap-2"
+                      className="p-3 flex items-center justify-between"
                       style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}
                     >
-                      <Eye className="w-4 h-4" style={{ color: '#94a3b8' }} />
-                      <span className="text-sm" style={{ color: '#64748b' }}>数据预览（前10行）</span>
+                      <div className="flex items-center gap-2">
+                        <Eye className="w-4 h-4" style={{ color: '#94a3b8' }} />
+                        <span className="text-sm" style={{ color: '#64748b' }}>数据预览（前10行）</span>
+                      </div>
+                      <div className="flex gap-2 text-xs">
+                        <span className="px-2 py-1 rounded" style={{ background: '#f1f5f9', color: '#64748b' }}>
+                          {previewData.columns.length} 列
+                        </span>
+                        <span className="px-2 py-1 rounded" style={{ background: '#f1f5f9', color: '#64748b' }}>
+                          {previewData.rows.length} 行预览
+                        </span>
+                      </div>
                     </div>
                     <div className="overflow-x-auto max-h-64">
                       <table className="w-full text-sm">
                         <thead>
                           <tr style={{ background: '#f8fafc' }}>
                             {previewData.columns.map((col, i) => (
-                              <th key={i} className="px-4 py-2 text-left font-medium whitespace-nowrap" style={{ color: '#0f172a' }}>
+                              <th key={i} className="px-4 py-2 text-left font-medium whitespace-nowrap" style={{ color: col === '实验分组' ? '#0891b2' : '#0f172a' }}>
                                 {col}
+                                {col === '实验分组' && <span className="ml-1 text-xs" style={{ color: '#10b981' }}>✓</span>}
                               </th>
                             ))}
                           </tr>
@@ -483,7 +553,14 @@ export default function DataPage() {
                           {previewData.rows.map((row, i) => (
                             <tr key={i} style={{ borderTop: '1px solid #f1f5f9' }}>
                               {previewData.columns.map((col, j) => (
-                                <td key={j} className="px-4 py-2 whitespace-nowrap" style={{ color: '#64748b' }}>
+                                <td 
+                                  key={j} 
+                                  className="px-4 py-2 whitespace-nowrap" 
+                                  style={{ 
+                                    color: col === '实验分组' ? '#0891b2' : '#64748b',
+                                    fontWeight: col === '实验分组' ? 500 : 400
+                                  }}
+                                >
                                   {String(row[col])}
                                 </td>
                               ))}
