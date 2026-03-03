@@ -121,18 +121,72 @@ export default function DataPage() {
     }
   }, [])
 
-  // 解析 CSV 文件
+  // 解析 CSV 文件（支持中文编码）
   const parseCSV = async (file: File): Promise<PreviewData> => {
-    return new Promise((resolve) => {
-      const reader = new FileReader()
-      reader.onload = (e) => {
-        const text = e.target?.result as string
-        const lines = text.split('\n').filter(line => line.trim())
+    return new Promise((resolve, reject) => {
+      // 先尝试 UTF-8
+      const readerUTF8 = new FileReader()
+      
+      readerUTF8.onload = async (e) => {
+        let text = e.target?.result as string
+        
+        // 检查是否有乱码（非 UTF-8 编码的特征）
+        const hasGarbage = /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(text) || 
+                          (text.includes('�') || /锘/.test(text))
+        
+        if (hasGarbage) {
+          // 尝试 GBK 编码
+          console.log('检测到编码问题，尝试 GBK 解码...')
+          try {
+            const buffer = await file.arrayBuffer()
+            const decoder = new TextDecoder('gbk')
+            text = decoder.decode(buffer)
+          } catch (err) {
+            console.error('GBK 解码失败:', err)
+          }
+        }
+        
+        // 移除 BOM (Byte Order Mark)
+        if (text.charCodeAt(0) === 0xFEFF) {
+          text = text.slice(1)
+        }
+        
+        const lines = text.split(/\r?\n/).filter(line => line.trim())
         
         if (lines.length > 0) {
-          const columns = lines[0].split(',').map(col => col.trim().replace(/"/g, ''))
+          // 支持带引号的 CSV 字段
+          const parseCSVLine = (line: string): string[] => {
+            const result: string[] = []
+            let current = ''
+            let inQuotes = false
+            let i = 0
+            
+            while (i < line.length) {
+              const char = line[i]
+              
+              if (char === '"') {
+                if (inQuotes && line[i + 1] === '"') {
+                  // 双引号转义
+                  current += '"'
+                  i += 2
+                  continue
+                }
+                inQuotes = !inQuotes
+              } else if (char === ',' && !inQuotes) {
+                result.push(current.trim())
+                current = ''
+              } else {
+                current += char
+              }
+              i++
+            }
+            result.push(current.trim())
+            return result
+          }
+          
+          const columns = parseCSVLine(lines[0])
           const rows = lines.slice(1, 11).map(line => {
-            const values = line.split(',').map(val => val.trim().replace(/"/g, ''))
+            const values = parseCSVLine(line)
             const row: Record<string, unknown> = {}
             columns.forEach((col, i) => {
               row[col] = values[i] || ''
@@ -144,7 +198,10 @@ export default function DataPage() {
           resolve({ columns: [], rows: [] })
         }
       }
-      reader.readAsText(file)
+      
+      readerUTF8.onerror = () => reject(new Error('文件读取失败'))
+      // 明确指定 UTF-8 编码
+      readerUTF8.readAsText(file, 'UTF-8')
     })
   }
 
@@ -160,19 +217,38 @@ export default function DataPage() {
     
     // 解析文件预览
     if (file.name.endsWith('.csv')) {
-      const preview = await parseCSV(file)
-      setPreviewData(preview)
-    } else {
-      // Excel 文件使用模拟预览
-      const mockPreview: PreviewData = {
-        columns: ['订单号', '车牌号', '会员名称', '渠道来源', '租车模式', '实付金额', '订单状态', '实验分组'],
-        rows: [
-          { 订单号: 'ORD001', 车牌号: '京A12345', 会员名称: '张三', 渠道来源: 'APP', 租车模式: '短租', 实付金额: 258, 订单状态: '已完成', 实验分组: 'A' },
-          { 订单号: 'ORD002', 车牌号: '京B67890', 会员名称: '李四', 渠道来源: '小程序', 租车模式: '长租', 实付金额: 3200, 订单状态: '已完成', 实验分组: 'B' },
-          { 订单号: 'ORD003', 车牌号: '沪C11223', 会员名称: '王五', 渠道来源: 'APP', 租车模式: '短租', 实付金额: 189, 订单状态: '进行中', 实验分组: 'A' },
-        ]
+      try {
+        const preview = await parseCSV(file)
+        if (preview.columns.length === 0) {
+          alert('无法解析文件，请确保文件格式正确且使用 UTF-8 编码')
+          return
+        }
+        setPreviewData(preview)
+      } catch (error) {
+        console.error('CSV 解析错误:', error)
+        alert('文件解析失败，请检查文件编码是否为 UTF-8 或 GBK')
       }
-      setPreviewData(mockPreview)
+    } else {
+      // Excel 文件 - 提示用户转换为 CSV
+      const useDemo = confirm(
+        'Excel 文件暂不支持直接解析。\n\n' +
+        '建议：将 Excel 另存为 CSV (UTF-8) 格式后上传。\n\n' +
+        '点击"确定"使用演示数据预览，或"取消"重新选择文件。'
+      )
+      
+      if (useDemo) {
+        const mockPreview: PreviewData = {
+          columns: ['订单号', '车牌号', '会员名称', '渠道来源', '租车模式', '实付金额', '订单状态', '实验分组'],
+          rows: [
+            { 订单号: 'ORD001', 车牌号: '京A12345', 会员名称: '张三', 渠道来源: 'APP', 租车模式: '短租', 实付金额: 258, 订单状态: '已完成', 实验分组: 'A' },
+            { 订单号: 'ORD002', 车牌号: '京B67890', 会员名称: '李四', 渠道来源: '小程序', 租车模式: '长租', 实付金额: 3200, 订单状态: '已完成', 实验分组: 'B' },
+            { 订单号: 'ORD003', 车牌号: '沪C11223', 会员名称: '王五', 渠道来源: 'APP', 租车模式: '短租', 实付金额: 189, 订单状态: '进行中', 实验分组: 'A' },
+          ]
+        }
+        setPreviewData(mockPreview)
+      } else {
+        setSelectedFile(null)
+      }
     }
   }
 
