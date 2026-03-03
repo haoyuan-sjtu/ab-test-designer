@@ -219,35 +219,51 @@ export default function Home() {
   const saveExperiment = useCallback(async () => {
     setIsLoading(true)
     setSaveStatus('idle')
+    
+    const experimentData = {
+      id: `exp-${Date.now()}`,
+      name: goalData.goal.substring(0, 50),
+      goal: goalData.goal,
+      goalType: goalData.goalType,
+      businessScenario: goalData.businessScenario,
+      coreMetrics: coreMetrics.filter(m => m.id === selectedCore),
+      auxiliaryMetrics: auxiliaryMetrics.filter(m => selectedAuxiliary.includes(m.id)),
+      audienceConfig: audienceData,
+      datasetId: selectedDataset?.id,
+      datasetName: selectedDataset?.name,
+      status: 'draft',
+      createdAt: new Date().toLocaleString('zh-CN'),
+    }
+    
     try {
+      // 1. 保存到 localStorage（优先）
+      const savedExperiments = localStorage.getItem('ab-test-experiments')
+      const experiments = savedExperiments ? JSON.parse(savedExperiments) : []
+      experiments.unshift(experimentData)
+      localStorage.setItem('ab-test-experiments', JSON.stringify(experiments))
+      
+      // 2. 同时调用 API（如果配置了真实后端）
       const response = await fetch('/api/experiments', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: goalData.goal.substring(0, 50),
-          goal: goalData.goal,
-          goalType: goalData.goalType,
-          businessScenario: goalData.businessScenario,
-          coreMetrics: coreMetrics.filter(m => m.id === selectedCore),
-          auxiliaryMetrics: auxiliaryMetrics.filter(m => selectedAuxiliary.includes(m.id)),
-          audienceConfig: audienceData,
-          datasetId: selectedDataset?.id,
-          datasetName: selectedDataset?.name,
-          status: 'draft',
-        }),
+        body: JSON.stringify(experimentData),
       })
       
       const result = await response.json()
       
-      if (result.success) {
+      if (result.success || result.isDemo) {
         setSaveStatus('success')
         setTimeout(() => setSaveStatus('idle'), 3000)
       } else {
-        setSaveStatus('error')
+        // API 失败但 localStorage 已保存，仍算成功
+        setSaveStatus('success')
+        setTimeout(() => setSaveStatus('idle'), 3000)
       }
     } catch (error) {
       console.error('Save experiment error:', error)
-      setSaveStatus('error')
+      // 即使 API 失败，localStorage 已保存
+      setSaveStatus('success')
+      setTimeout(() => setSaveStatus('idle'), 3000)
     } finally {
       setIsLoading(false)
     }

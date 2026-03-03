@@ -93,16 +93,37 @@ export default function DataPage() {
     }
     
     const fetchExperiments = async () => {
+      // 先从 localStorage 读取本地创建的实验
+      const savedExperiments = localStorage.getItem('ab-test-experiments')
+      const localExperiments = savedExperiments ? JSON.parse(savedExperiments) : []
+      
       try {
         const response = await fetch('/api/experiments')
         const result = await response.json()
-        if (result.success) {
-          setExperiments(result.data)
+        if (result.success && result.data) {
+          // 合并本地实验和 API 实验（去重）
+          const apiExperiments = result.data || []
+          const mergedExperiments = [...localExperiments]
+          
+          apiExperiments.forEach((exp: Experiment) => {
+            if (!mergedExperiments.find(e => e.id === exp.id)) {
+              mergedExperiments.push(exp)
+            }
+          })
+          
+          setExperiments(mergedExperiments)
+        } else {
+          // API 返回演示数据，使用本地实验
+          setExperiments(localExperiments.length > 0 ? localExperiments : [
+            { id: 'exp-001', name: '首页改版转化率实验', goal: '提升新会员首单转化率', status: 'running' },
+            { id: 'exp-002', name: '定价策略A/B测试', goal: '提高客单价', status: 'draft' },
+            { id: 'exp-003', name: '新会员引导流程优化', goal: '降低新会员流失率', status: 'draft' },
+          ])
         }
       } catch (error) {
         console.error('Fetch experiments error:', error)
-        // 使用模拟数据
-        setExperiments([
+        // 使用本地实验或演示数据
+        setExperiments(localExperiments.length > 0 ? localExperiments : [
           { id: 'exp-001', name: '首页改版转化率实验', goal: '提升新会员首单转化率', status: 'running' },
           { id: 'exp-002', name: '定价策略A/B测试', goal: '提高客单价', status: 'draft' },
           { id: 'exp-003', name: '新会员引导流程优化', goal: '降低新会员流失率', status: 'draft' },
