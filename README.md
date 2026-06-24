@@ -1,20 +1,20 @@
 # AB Test Designer
 
-**AI 驱动的 A/B 测试实验设计平台**
+**AI 驱动的A/B测试实验设计平台**
 
-一款智能化的 A/B 测试实验设计工具，通过 AI 辅助实验目标解析、指标推荐和人群定向，帮助产品团队快速完成实验设计流程。
+一款智能化的A/B测试实验设计工具，通过AI辅助实验目标解析、指标推荐和人群定向，帮助产品团队快速完成实验设计流程。
 
 ## ✨ 核心特性
 
 ### 🎯 智能目标解析
 - 支持自然语言描述实验目标
-- AI 自动识别目标类型（转化/留存/收入/体验）
+- AI自动识别目标类型（转化/留存/收入/体验）
 - 自动匹配业务场景（新功能/改版/定价/活动/流程优化）
 
 ### 📊 智能指标推荐
 - 基于实验目标自动推荐核心指标
 - 根据数据源字段智能匹配可用指标
-- 规则引擎 + AI 双重推荐机制
+- 规则引擎+AI双重推荐机制
 - 支持指标自定义计算方式
 
 ### 📁 数据源管理
@@ -45,7 +45,7 @@
 | **UI 组件** | Radix UI + shadcn/ui |
 | **后端服务** | Next.js API Routes |
 | **数据库** | Supabase (PostgreSQL) |
-| **AI 能力** | 百度千帆 (文心一言) |
+| **AI 能力** | GLM 5(千帆coding plan)|
 | **状态管理** | React Hooks |
 
 ## 📦 快速开始
@@ -67,7 +67,7 @@ npm install
 创建 `.env.local` 文件：
 
 ```env
-# 百度千帆 API（AI 能力）
+#GLM 5(千帆coding plan)
 QIANFAN_API_KEY=your_qianfan_api_key
 QIANFAN_BASE_URL=https://qianfan.baidubce.com/v2
 
@@ -269,8 +269,7 @@ GET /api/experiments/results?id=exp-xxx
 - [Tailwind CSS](https://tailwindcss.com/) - CSS 框架
 - [shadcn/ui](https://ui.shadcn.com/) - UI 组件库
 - [Supabase](https://supabase.com/) - 后端服务
-- [百度千帆](https://cloud.baidu.com/product/wenxinworkshop) - AI 能力
 
 ---
 
-**Made with ❤️ by [Your Name]**
+**Made by Hao Yuan**
